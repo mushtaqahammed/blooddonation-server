@@ -1,0 +1,43 @@
+import { Router } from "express"
+
+import {
+  createDonation,
+  deleteDonation,
+  getDonationRequests,
+  getPublicDonationRequests,
+  updateDonation,
+} from "../controllers/donation.controller.js"
+import {
+  authorizeRoles,
+  requireAuth,
+} from "../middleware/auth.js"
+
+export const donationRouter = Router()
+
+// Public active request listing used by the public donation requests page.
+donationRouter.get("/public", getPublicDonationRequests)
+
+donationRouter.get(
+  "/",
+  requireAuth,
+  authorizeRoles(),
+  getDonationRequests
+)
+donationRouter.post(
+  "/",
+  requireAuth,
+  authorizeRoles("donor"),
+  createDonation
+)
+donationRouter.patch(
+  "/:id",
+  requireAuth,
+  authorizeRoles(),
+  updateDonation
+)
+donationRouter.delete(
+  "/:id",
+  requireAuth,
+  authorizeRoles(),
+  deleteDonation
+)
