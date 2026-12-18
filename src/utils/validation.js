@@ -64,11 +64,43 @@ export function readOptionalString(value, maxLength) {
   return trimmed
 }
 
+export function readOptionalQueryString(value, maxLength = 100) {
+  if (value === undefined || value === null) {
+    return ""
+  }
+
+  if (typeof value !== "string") {
+    throw new ApiError(400, "Invalid query parameter.", "VALIDATION_ERROR")
+  }
+
+  const trimmed = value.trim()
+
+  if (trimmed.length > maxLength) {
+    throw new ApiError(
+      400,
+      `Query parameter must be at most ${maxLength} characters.`,
+      "VALIDATION_ERROR"
+    )
+  }
+
+  return trimmed
+}
+
 export function validateDateOnly(value, fieldLabel) {
+  if (typeof value !== "string" || !DATE_ONLY_PATTERN.test(value)) {
+    throw new ApiError(
+      400,
+      `${fieldLabel} must be a valid date.`,
+      "VALIDATION_ERROR"
+    )
+  }
+
+  const date = new Date(`${value}T00:00:00Z`)
+
+  // Reject dates that JavaScript silently normalizes (for example Feb 31).
   if (
-    typeof value !== "string" ||
-    !DATE_ONLY_PATTERN.test(value) ||
-    Number.isNaN(new Date(`${value}T00:00:00Z`).getTime())
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value
   ) {
     throw new ApiError(
       400,
@@ -92,8 +124,12 @@ export function validateTimeOnly(value, fieldLabel) {
   return value
 }
 
+export function isValidObjectId(id) {
+  return typeof id === "string" && /^[a-f\d]{24}$/i.test(id)
+}
+
 export function parseObjectId(id, message = "Resource not found.") {
-  if (typeof id !== "string" || !/^[a-f\d]{24}$/i.test(id)) {
+  if (!isValidObjectId(id)) {
     throw new ApiError(404, message, "NOT_FOUND")
   }
 

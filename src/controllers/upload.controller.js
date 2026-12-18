@@ -12,11 +12,10 @@ const RATE_LIMIT_MAX = 6
 const recentUploads = new Map()
 
 function clientIp(req) {
-  const forwarded = req.headers["x-forwarded-for"]
-  const first =
-    typeof forwarded === "string" ? forwarded.split(",")[0]?.trim() : ""
-
-  return first || req.ip || req.socket?.remoteAddress || "unknown"
+  // Use Express's trust-proxy aware IP resolution instead of trusting a
+  // client-supplied x-forwarded-for leftmost value, which can be spoofed to
+  // bypass the rate limit.
+  return req.ip || req.socket?.remoteAddress || "unknown"
 }
 
 function isAllowed(ip) {

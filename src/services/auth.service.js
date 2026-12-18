@@ -20,6 +20,10 @@ const ROLE_LABELS = {
   admin: "an Admin",
 }
 
+// A syntactically valid hash used to run the same scrypt work for unknown
+// emails, avoiding a timing side-channel that reveals registered accounts.
+const DUMMY_PASSWORD_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`
+
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
@@ -104,7 +108,7 @@ export async function signInUser(rawBody) {
       ? null
       : body.role
 
-  if (!email || !EMAIL_PATTERN.test(email)) {
+  if (!email || email.length > 254 || !EMAIL_PATTERN.test(email)) {
     throw new ApiError(
       400,
       "Please enter a valid email address.",
@@ -129,12 +133,13 @@ export async function signInUser(rawBody) {
       })
     : null
 
-  const passwordMatches =
+  const storedPasswordHash =
     account?.password && typeof account.password === "string"
-      ? await verifyPassword(account.password, password)
-      : false
+      ? account.password
+      : DUMMY_PASSWORD_HASH
+  const passwordMatches = await verifyPassword(storedPasswordHash, password)
 
-  if (!userDoc || !passwordMatches) {
+  if (!userDoc || !account || !passwordMatches) {
     throw new ApiError(
       401,
       "Invalid email or password. Please try again.",
@@ -150,24 +155,22 @@ export async function signInUser(rawBody) {
     )
   }
 
-  if (requestedRole !== null) {
-    if (!isUserRole(userDoc.role)) {
-      throw new ApiError(
-        403,
-        "Your account role is unavailable. Please contact an administrator.",
-        "ROLE_UNAVAILABLE"
-      )
-    }
+  if (!isUserRole(userDoc.role)) {
+    throw new ApiError(
+      403,
+      "Your account role is unavailable. Please contact an administrator.",
+      "ROLE_UNAVAILABLE"
+    )
+  }
 
-    if (userDoc.role !== requestedRole) {
-      throw new ApiError(
-        403,
-        `This account is registered as ${ROLE_LABELS[userDoc.role]}, not ${
-          ROLE_LABELS[requestedRole]
-        }. Please select the correct role and try again.`,
-        "ROLE_MISMATCH"
-      )
-    }
+  if (requestedRole !== null && userDoc.role !== requestedRole) {
+    throw new ApiError(
+      403,
+      `This account is registered as ${ROLE_LABELS[userDoc.role]}, not ${
+        ROLE_LABELS[requestedRole]
+      }. Please select the correct role and try again.`,
+      "ROLE_MISMATCH"
+    )
   }
 
   return {

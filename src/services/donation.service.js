@@ -10,7 +10,9 @@ import {
 } from "../data/bangladesh-geo.js"
 import {
   CONTACT_PATTERN,
+  isValidObjectId,
   readJsonBody,
+  readOptionalQueryString,
   readRequiredString,
   validateDateOnly,
   validateTimeOnly,
@@ -42,7 +44,7 @@ function hasOwn(source, key) {
 }
 
 function parseObjectId(id) {
-  if (!ObjectId.isValid(id)) {
+  if (!isValidObjectId(id)) {
     throw new ApiError(404, "Donation request not found.", "NOT_FOUND")
   }
 
@@ -194,8 +196,10 @@ export async function listDonationRequestsForUser(user, filters = {}) {
     query.bloodGroup = filters.bloodGroup
   }
 
-  if (filters.search?.trim()) {
-    const escaped = filters.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const search = readOptionalQueryString(filters.search)
+
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     const regex = { $regex: escaped, $options: "i" }
     query.$or = [
       { recipientName: regex },
@@ -431,7 +435,12 @@ export async function listRecentRequestsForDonor(donorId, limit = 3) {
 
 export async function listPublicActiveRequests(limit = 20) {
   const { donationRequests } = collections()
-  const boundedLimit = Math.min(Math.max(Number(limit) || 20, 1), 100)
+  const rawLimit =
+    typeof limit === "string" || typeof limit === "number" ? Number(limit) : NaN
+  const boundedLimit = Math.min(
+    Math.max(Number.isFinite(rawLimit) ? rawLimit : 20, 1),
+    100
+  )
   const docs = await donationRequests
     .find({ status: "inprogress" })
     .sort({ createdAt: -1 })

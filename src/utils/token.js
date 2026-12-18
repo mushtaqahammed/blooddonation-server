@@ -41,6 +41,7 @@ export function getTokenMaxAgeMs(rememberMe) {
 
 export function signAuthToken(userId, rememberMe = false) {
   return jwt.sign({ sub: userId.toString() }, env.jwtSecret, {
+    algorithm: "HS256",
     expiresIn: getTokenExpiry(rememberMe),
     issuer: env.jwtIssuer,
     audience: env.jwtAudience,
@@ -49,6 +50,7 @@ export function signAuthToken(userId, rememberMe = false) {
 
 export function verifyAuthToken(token) {
   return jwt.verify(token, env.jwtSecret, {
+    algorithms: ["HS256"],
     issuer: env.jwtIssuer,
     audience: env.jwtAudience,
   })

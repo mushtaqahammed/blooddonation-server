@@ -8,14 +8,18 @@ import {
   normalizeUserStatus,
   serializeUser,
 } from "../utils/serializers.js"
-import { readJsonBody } from "../utils/validation.js"
+import {
+  isValidObjectId,
+  readJsonBody,
+  readOptionalQueryString,
+} from "../utils/validation.js"
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 function parseUserObjectId(id) {
-  if (!ObjectId.isValid(id)) {
+  if (!isValidObjectId(id)) {
     throw new ApiError(404, "User not found.", "NOT_FOUND")
   }
 
@@ -91,8 +95,10 @@ export async function listUsersForAdmin(filters = {}) {
     }
   }
 
-  if (filters.search?.trim()) {
-    const regex = { $regex: escapeRegex(filters.search.trim()), $options: "i" }
+  const search = readOptionalQueryString(filters.search)
+
+  if (search) {
+    const regex = { $regex: escapeRegex(search), $options: "i" }
     const searchFilter = {
       $or: [{ name: regex }, { email: regex }],
     }
@@ -147,14 +153,6 @@ export async function updateManagedUser(actingAdmin, targetId, rawBody) {
       throw new ApiError(400, "Please select a valid role.", "VALIDATION_ERROR")
     }
 
-    if (!canChangeRole(target.role, body.role)) {
-      throw new ApiError(
-        403,
-        "This role change is not allowed.",
-        "ROLE_CHANGE_FORBIDDEN"
-      )
-    }
-
     update.role = body.role
   }
 
@@ -185,6 +183,17 @@ export async function updateManagedUser(actingAdmin, targetId, rawBody) {
         "SELF_UPDATE_FORBIDDEN"
       )
     }
+  }
+
+  if (
+    update.role !== undefined &&
+    !canChangeRole(target.role, update.role)
+  ) {
+    throw new ApiError(
+      403,
+      "This role change is not allowed.",
+      "ROLE_CHANGE_FORBIDDEN"
+    )
   }
 
   const targetIsAdmin =

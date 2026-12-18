@@ -3,35 +3,47 @@ import { ObjectId } from "mongodb"
 import { collections } from "../config/db.js"
 import { ApiError } from "../utils/api-error.js"
 import { serializeFunding } from "../utils/serializers.js"
-import { readJsonBody, validateDateOnly } from "../utils/validation.js"
+import {
+  isValidObjectId,
+  readJsonBody,
+  readOptionalString,
+  readRequiredString,
+  validateDateOnly,
+} from "../utils/validation.js"
+
+const FUNDING_FIELDS = ["title", "amount", "receivedDate", "note"]
 
 function parseObjectId(id) {
-  if (!ObjectId.isValid(id)) {
+  if (!isValidObjectId(id)) {
     throw new ApiError(404, "Funding record not found.", "NOT_FOUND")
   }
 
   return new ObjectId(id)
 }
 
+function parseAmount(value) {
+  if (typeof value === "number") {
+    return value
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      return Number(trimmed)
+    }
+  }
+
+  throw new ApiError(
+    400,
+    "Amount must be a number greater than 0.",
+    "VALIDATION_ERROR"
+  )
+}
+
 function validateFundingFields(source) {
-  const title = typeof source.title === "string" ? source.title.trim() : ""
-
-  if (!title) {
-    throw new ApiError(400, "Funding title is required.", "VALIDATION_ERROR")
-  }
-
-  if (title.length > 120) {
-    throw new ApiError(
-      400,
-      "Funding title must be at most 120 characters.",
-      "VALIDATION_ERROR"
-    )
-  }
-
-  const amountValue =
-    typeof source.amount === "number"
-      ? source.amount
-      : Number(String(source.amount ?? "").trim())
+  const title = readRequiredString(source.title, "Funding title", 120)
+  const amountValue = parseAmount(source.amount)
 
   if (!Number.isFinite(amountValue) || amountValue <= 0) {
     throw new ApiError(
@@ -46,15 +58,7 @@ function validateFundingFields(source) {
   }
 
   const receivedDate = validateDateOnly(source.receivedDate, "Received date")
-  const note = typeof source.note === "string" ? source.note.trim() : ""
-
-  if (note.length > 600) {
-    throw new ApiError(
-      400,
-      "Note must be at most 600 characters.",
-      "VALIDATION_ERROR"
-    )
-  }
+  const note = readOptionalString(source.note, 600)
 
   return {
     title,
@@ -102,6 +106,14 @@ export async function updateFundingRecord(id, rawBody) {
     throw new ApiError(404, "Funding record not found.", "NOT_FOUND")
   }
 
+  const providedFields = FUNDING_FIELDS.filter((key) =>
+    Object.prototype.hasOwnProperty.call(body, key)
+  )
+
+  if (providedFields.length === 0) {
+    throw new ApiError(400, "No changes were provided.", "VALIDATION_ERROR")
+  }
+
   const merged = {
     title: existing.title,
     amount: existing.amount,
@@ -109,10 +121,8 @@ export async function updateFundingRecord(id, rawBody) {
     note: existing.note,
   }
 
-  for (const key of ["title", "amount", "receivedDate", "note"]) {
-    if (Object.prototype.hasOwnProperty.call(body, key)) {
-      merged[key] = body[key]
-    }
+  for (const key of providedFields) {
+    merged[key] = body[key]
   }
 
   const fields = validateFundingFields(merged)
