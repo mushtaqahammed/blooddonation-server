@@ -3,12 +3,22 @@ import { ObjectId } from "mongodb"
 import { collections } from "../config/db.js"
 import { ApiError } from "../utils/api-error.js"
 import { hashPassword, verifyPassword } from "../utils/password.js"
-import { serializeUser } from "../utils/serializers.js"
+import {
+  isUserRole,
+  normalizeUserStatus,
+  serializeUser,
+} from "../utils/serializers.js"
 import {
   EMAIL_PATTERN,
   readJsonBody,
   validateRegistrationFields,
 } from "../utils/validation.js"
+
+const ROLE_LABELS = {
+  donor: "a Donor",
+  volunteer: "a Volunteer",
+  admin: "an Admin",
+}
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -39,15 +49,16 @@ export async function registerUser(rawBody) {
   const now = new Date()
   const userId = new ObjectId()
 
-  // Role and status are always assigned by the server. Any role/status values
-  // present in the request body are intentionally ignored.
+  // The role is restricted to publicly permitted roles during validation.
+  // Admin accounts can only be granted by an existing administrator, and
+  // status values from the request body are intentionally ignored.
   const userDoc = {
     _id: userId,
     name: fields.name,
     email: fields.email,
     emailVerified: false,
     image: fields.image,
-    role: "donor",
+    role: fields.role,
     status: "active",
     bloodGroup: fields.bloodGroup,
     district: fields.district,
@@ -88,6 +99,10 @@ export async function signInUser(rawBody) {
   const email =
     typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
   const password = typeof body.password === "string" ? body.password : ""
+  const requestedRole =
+    body.role === undefined || body.role === null || body.role === ""
+      ? null
+      : body.role
 
   if (!email || !EMAIL_PATTERN.test(email)) {
     throw new ApiError(
@@ -99,6 +114,10 @@ export async function signInUser(rawBody) {
 
   if (!password) {
     throw new ApiError(400, "Please enter your password.", "INVALID_PASSWORD")
+  }
+
+  if (requestedRole !== null && !isUserRole(requestedRole)) {
+    throw new ApiError(400, "Please select a valid role.", "VALIDATION_ERROR")
   }
 
   const userDoc = await findUserByEmail(email)
@@ -121,6 +140,34 @@ export async function signInUser(rawBody) {
       "Invalid email or password. Please try again.",
       "INVALID_EMAIL_OR_PASSWORD"
     )
+  }
+
+  if (normalizeUserStatus(userDoc.status) === "blocked") {
+    throw new ApiError(
+      403,
+      "Your account has been blocked. Please contact an administrator.",
+      "ACCOUNT_BLOCKED"
+    )
+  }
+
+  if (requestedRole !== null) {
+    if (!isUserRole(userDoc.role)) {
+      throw new ApiError(
+        403,
+        "Your account role is unavailable. Please contact an administrator.",
+        "ROLE_UNAVAILABLE"
+      )
+    }
+
+    if (userDoc.role !== requestedRole) {
+      throw new ApiError(
+        403,
+        `This account is registered as ${ROLE_LABELS[userDoc.role]}, not ${
+          ROLE_LABELS[requestedRole]
+        }. Please select the correct role and try again.`,
+        "ROLE_MISMATCH"
+      )
+    }
   }
 
   return {

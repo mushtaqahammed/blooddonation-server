@@ -10,6 +10,7 @@ export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const CONTACT_PATTERN = /^\+?[0-9][0-9\s-]{7,17}$/
 export const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 export const TIME_ONLY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+export const PUBLIC_REGISTRATION_ROLES = ["donor", "volunteer"]
 
 export function readJsonBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -130,6 +131,27 @@ export function validateRegistrationFields(body) {
     )
   }
 
+  const requestedRole =
+    body.role === undefined || body.role === null || body.role === ""
+      ? "donor"
+      : body.role
+
+  if (requestedRole === "admin") {
+    throw new ApiError(
+      403,
+      "Admin accounts cannot be registered publicly. Please choose Donor or Volunteer.",
+      "ADMIN_REGISTRATION_FORBIDDEN"
+    )
+  }
+
+  if (
+    typeof requestedRole !== "string" ||
+    !PUBLIC_REGISTRATION_ROLES.includes(requestedRole)
+  ) {
+    throw new ApiError(400, "Please select a valid role.", "VALIDATION_ERROR")
+  }
+
+  const role = requestedRole
   const bloodGroup = body.bloodGroup
 
   if (!isBloodGroup(bloodGroup)) {
@@ -187,6 +209,7 @@ export function validateRegistrationFields(body) {
     name,
     email,
     password,
+    role,
     bloodGroup,
     district,
     upazila,
