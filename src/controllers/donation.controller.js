@@ -1,6 +1,7 @@
 import {
   createDonationRequest,
   deleteDonationRequest,
+  getDonationRequestForUser,
   listDonationRequestsForUser,
   listPublicActiveRequests,
   updateDonationRequest,
@@ -8,13 +9,23 @@ import {
 import { asyncHandler } from "../utils/api-error.js"
 
 export const getDonationRequests = asyncHandler(async (req, res) => {
-  const requests = await listDonationRequestsForUser(req.user, {
+  const result = await listDonationRequestsForUser(req.user, {
     status: req.query.status,
     bloodGroup: req.query.bloodGroup,
     search: req.query.search,
+    page: req.query.page,
+    limit: req.query.limit,
   })
 
-  res.status(200).json({ requests })
+  res.status(200).json({
+    requests: result.requests,
+    pagination: result.pagination,
+  })
+})
+
+export const getDonationRequest = asyncHandler(async (req, res) => {
+  const request = await getDonationRequestForUser(req.user, req.params.id)
+  res.status(200).json({ request })
 })
 
 export const createDonation = asyncHandler(async (req, res) => {

@@ -30,6 +30,9 @@ export function serializeUser(doc) {
 }
 
 export function serializeDonation(doc) {
+  const donationDate = doc.donationDate ?? doc.neededDate ?? ""
+  const message = doc.message ?? doc.notes ?? ""
+
   return {
     id: doc._id.toString(),
     donorId: doc.donorId,
@@ -40,11 +43,40 @@ export function serializeDonation(doc) {
     district: doc.district,
     upazila: doc.upazila,
     hospitalName: doc.hospitalName,
-    contactNumber: doc.contactNumber,
-    neededDate: doc.neededDate,
-    urgency: doc.urgency,
-    notes: doc.notes ?? "",
-    status: doc.status,
+    address: doc.address ?? doc.fullAddress ?? "",
+    donationDate,
+    donationTime: doc.donationTime ?? "",
+    message,
+    contactNumber: doc.contactNumber ?? "",
+    urgency: doc.urgency ?? "normal",
+    // Kept for backwards compatibility with older records and clients.
+    neededDate: donationDate,
+    notes: message,
+    status: doc.status ?? "pending",
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+  }
+}
+
+/** Public representation that omits donor contact details and internal IDs. */
+export function serializePublicDonation(doc) {
+  const donationDate = doc.donationDate ?? doc.neededDate ?? ""
+  const message = doc.message ?? doc.notes ?? ""
+
+  return {
+    id: doc._id.toString(),
+    donorName: doc.donorName,
+    recipientName: doc.recipientName,
+    bloodGroup: doc.bloodGroup,
+    district: doc.district,
+    upazila: doc.upazila,
+    hospitalName: doc.hospitalName,
+    address: doc.address ?? doc.fullAddress ?? "",
+    donationDate,
+    donationTime: doc.donationTime ?? "",
+    message,
+    urgency: doc.urgency ?? "normal",
+    status: doc.status ?? "pending",
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   }

@@ -3,6 +3,7 @@ import { Router } from "express"
 import {
   createDonation,
   deleteDonation,
+  getDonationRequest,
   getDonationRequests,
   getPublicDonationRequests,
   updateDonation,
@@ -22,6 +23,12 @@ donationRouter.get(
   requireAuth,
   authorizeRoles(),
   getDonationRequests
+)
+donationRouter.get(
+  "/:id",
+  requireAuth,
+  authorizeRoles(),
+  getDonationRequest
 )
 donationRouter.post(
   "/",

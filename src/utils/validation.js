@@ -9,6 +9,7 @@ import {
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const CONTACT_PATTERN = /^\+?[0-9][0-9\s-]{7,17}$/
 export const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+export const TIME_ONLY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export function readJsonBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -71,6 +72,18 @@ export function validateDateOnly(value, fieldLabel) {
     throw new ApiError(
       400,
       `${fieldLabel} must be a valid date.`,
+      "VALIDATION_ERROR"
+    )
+  }
+
+  return value
+}
+
+export function validateTimeOnly(value, fieldLabel) {
+  if (typeof value !== "string" || !TIME_ONLY_PATTERN.test(value)) {
+    throw new ApiError(
+      400,
+      `${fieldLabel} must be a valid time in HH:MM format.`,
       "VALIDATION_ERROR"
     )
   }

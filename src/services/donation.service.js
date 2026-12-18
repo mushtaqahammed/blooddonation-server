@@ -11,14 +11,23 @@ import {
 import {
   CONTACT_PATTERN,
   readJsonBody,
-  readOptionalString,
   readRequiredString,
   validateDateOnly,
+  validateTimeOnly,
 } from "../utils/validation.js"
-import { serializeDonation } from "../utils/serializers.js"
+import {
+  serializeDonation,
+  serializePublicDonation,
+} from "../utils/serializers.js"
 
-const DONATION_STATUSES = ["inprogress", "done", "canceled"]
+const DONATION_STATUSES = ["pending", "inprogress", "done", "canceled"]
 const URGENCY_LEVELS = ["normal", "urgent", "critical"]
+const STATUS_TRANSITIONS = {
+  pending: ["inprogress", "canceled"],
+  inprogress: ["done", "canceled"],
+  done: [],
+  canceled: [],
+}
 
 function isDonationStatus(value) {
   return typeof value === "string" && DONATION_STATUSES.includes(value)
@@ -28,12 +37,21 @@ function isUrgencyLevel(value) {
   return typeof value === "string" && URGENCY_LEVELS.includes(value)
 }
 
+function hasOwn(source, key) {
+  return Object.prototype.hasOwnProperty.call(source, key)
+}
+
 function parseObjectId(id) {
   if (!ObjectId.isValid(id)) {
     throw new ApiError(404, "Donation request not found.", "NOT_FOUND")
   }
 
   return new ObjectId(id)
+}
+
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
 function validateDonationFields(source) {
@@ -65,23 +83,58 @@ function validateDonationFields(source) {
 
   const hospitalName = readRequiredString(
     source.hospitalName,
-    "Hospital or location",
+    "Hospital name",
     160
   )
-  const contactNumber =
-    typeof source.contactNumber === "string" ? source.contactNumber.trim() : ""
+  const address = readRequiredString(
+    source.address ?? source.fullAddress,
+    "Full address",
+    300
+  )
+  const donationDate = validateDateOnly(
+    source.donationDate ?? source.neededDate,
+    "Donation date"
+  )
+  const donationTime = validateTimeOnly(source.donationTime, "Donation time")
+  const message = readRequiredString(
+    source.message ?? source.notes,
+    "Request message",
+    1000
+  )
 
-  if (!CONTACT_PATTERN.test(contactNumber)) {
-    throw new ApiError(
-      400,
-      "Please enter a valid contact number.",
-      "VALIDATION_ERROR"
-    )
+  let contactNumber = ""
+
+  if (source.contactNumber !== undefined && source.contactNumber !== null) {
+    if (typeof source.contactNumber !== "string") {
+      throw new ApiError(
+        400,
+        "Please enter a valid contact number.",
+        "VALIDATION_ERROR"
+      )
+    }
+
+    const trimmedContact = source.contactNumber.trim()
+
+    if (trimmedContact) {
+      if (!CONTACT_PATTERN.test(trimmedContact)) {
+        throw new ApiError(
+          400,
+          "Please enter a valid contact number.",
+          "VALIDATION_ERROR"
+        )
+      }
+      contactNumber = trimmedContact
+    }
   }
 
-  const neededDate = validateDateOnly(source.neededDate, "Needed date")
-  const urgency = isUrgencyLevel(source.urgency) ? source.urgency : "normal"
-  const notes = readOptionalString(source.notes, 600)
+  let urgency = "normal"
+
+  if (source.urgency !== undefined && source.urgency !== null && source.urgency !== "") {
+    if (!isUrgencyLevel(source.urgency)) {
+      throw new ApiError(400, "Please select a valid urgency level.", "VALIDATION_ERROR")
+    }
+    urgency = source.urgency
+  }
 
   return {
     recipientName,
@@ -89,10 +142,12 @@ function validateDonationFields(source) {
     district,
     upazila,
     hospitalName,
+    address,
+    donationDate,
+    donationTime,
+    message,
     contactNumber,
-    neededDate,
     urgency,
-    notes,
   }
 }
 
@@ -147,20 +202,52 @@ export async function listDonationRequestsForUser(user, filters = {}) {
       { hospitalName: regex },
       { donorName: regex },
       { contactNumber: regex },
+      { address: regex },
+      { message: regex },
     ]
   }
 
-  const docs = await donationRequests
-    .find(query)
-    .sort({ createdAt: -1 })
-    .limit(200)
-    .toArray()
+  const page = parsePositiveInteger(filters.page, 1)
+  const limit = Math.min(parsePositiveInteger(filters.limit, 50), 200)
+  const skip = (page - 1) * limit
 
-  return docs.map(serializeDonation)
+  const [docs, total] = await Promise.all([
+    donationRequests
+      .find(query)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .toArray(),
+    donationRequests.countDocuments(query),
+  ])
+
+  return {
+    requests: docs.map(serializeDonation),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  }
+}
+
+export async function getDonationRequestForUser(user, id) {
+  const existing = await findDonationDoc(id)
+  assertCanAccessDonation(user, existing)
+  return serializeDonation(existing)
 }
 
 export async function createDonationRequest(user, rawBody) {
   const body = readJsonBody(rawBody)
+
+  if (user.status === "blocked") {
+    throw new ApiError(
+      403,
+      "Your account has been blocked. Please contact an administrator.",
+      "ACCOUNT_BLOCKED"
+    )
+  }
 
   if (user.role !== "donor") {
     throw new ApiError(
@@ -173,13 +260,14 @@ export async function createDonationRequest(user, rawBody) {
   const fields = validateDonationFields(body)
   const { donationRequests } = collections()
   const now = new Date()
+  // Donor identity and default status always come from the server.
   const doc = {
     _id: new ObjectId(),
     donorId: user.id,
     donorName: user.name,
     donorEmail: user.email,
     ...fields,
-    status: "inprogress",
+    status: "pending",
     createdAt: now,
     updatedAt: now,
   }
@@ -206,49 +294,91 @@ export async function updateDonationRequest(user, id, rawBody) {
     }
   }
 
-  const hasStatus = Object.prototype.hasOwnProperty.call(body, "status")
-  let nextStatus = existing.status
+  const hasStatus = hasOwn(body, "status")
+  let nextStatus = existing.status ?? "pending"
 
   if (hasStatus) {
     if (!isDonationStatus(body.status)) {
       throw new ApiError(400, "Please select a valid status.", "VALIDATION_ERROR")
     }
 
-    if (user.role === "donor" && body.status !== existing.status) {
-      if (existing.status !== "inprogress") {
-        throw new ApiError(
-          400,
-          "Only in-progress requests can be marked as done or canceled.",
-          "INVALID_STATUS_TRANSITION"
-        )
-      }
+    if (body.status !== nextStatus) {
+      if (user.role === "donor") {
+        if (
+          nextStatus !== "inprogress" ||
+          (body.status !== "done" && body.status !== "canceled")
+        ) {
+          throw new ApiError(
+            400,
+            "Only in-progress requests can be marked as done or canceled.",
+            "INVALID_STATUS_TRANSITION"
+          )
+        }
+      } else {
+        const allowedTransitions = STATUS_TRANSITIONS[nextStatus] ?? []
 
-      if (body.status !== "done" && body.status !== "canceled") {
-        throw new ApiError(
-          400,
-          "Donors can only mark an in-progress request as done or canceled.",
-          "INVALID_STATUS_TRANSITION"
-        )
+        if (!allowedTransitions.includes(body.status)) {
+          throw new ApiError(
+            400,
+            `Cannot change status from ${nextStatus} to ${body.status}.`,
+            "INVALID_STATUS_TRANSITION"
+          )
+        }
       }
     }
 
     nextStatus = body.status
   }
 
-  const fieldKeys = [
+  const merged = {
+    recipientName: existing.recipientName,
+    bloodGroup: existing.bloodGroup,
+    district: existing.district,
+    upazila: existing.upazila,
+    hospitalName: existing.hospitalName,
+    address: existing.address ?? existing.fullAddress ?? "",
+    donationDate: existing.donationDate ?? existing.neededDate ?? "",
+    donationTime: existing.donationTime ?? "",
+    message: existing.message ?? existing.notes ?? "",
+    contactNumber: existing.contactNumber ?? "",
+    urgency: existing.urgency ?? "normal",
+  }
+  let hasFieldUpdates = false
+
+  const directFields = [
     "recipientName",
     "bloodGroup",
     "district",
     "upazila",
     "hospitalName",
+    "donationTime",
     "contactNumber",
-    "neededDate",
     "urgency",
-    "notes",
   ]
-  const hasFieldUpdates = fieldKeys.some((key) =>
-    Object.prototype.hasOwnProperty.call(body, key)
-  )
+
+  for (const key of directFields) {
+    if (hasOwn(body, key)) {
+      merged[key] = body[key]
+      hasFieldUpdates = true
+    }
+  }
+
+  if (hasOwn(body, "address") || hasOwn(body, "fullAddress")) {
+    merged.address = hasOwn(body, "address") ? body.address : body.fullAddress
+    hasFieldUpdates = true
+  }
+
+  if (hasOwn(body, "donationDate") || hasOwn(body, "neededDate")) {
+    merged.donationDate = hasOwn(body, "donationDate")
+      ? body.donationDate
+      : body.neededDate
+    hasFieldUpdates = true
+  }
+
+  if (hasOwn(body, "message") || hasOwn(body, "notes")) {
+    merged.message = hasOwn(body, "message") ? body.message : body.notes
+    hasFieldUpdates = true
+  }
 
   if (!hasStatus && !hasFieldUpdates) {
     throw new ApiError(400, "No changes were provided.", "VALIDATION_ERROR")
@@ -258,28 +388,8 @@ export async function updateDonationRequest(user, id, rawBody) {
 
   if (user.role === "volunteer") {
     updatedFields = undefined
-  } else {
-    const merged = {
-      recipientName: existing.recipientName,
-      bloodGroup: existing.bloodGroup,
-      district: existing.district,
-      upazila: existing.upazila,
-      hospitalName: existing.hospitalName,
-      contactNumber: existing.contactNumber,
-      neededDate: existing.neededDate,
-      urgency: existing.urgency,
-      notes: existing.notes,
-    }
-
-    for (const key of fieldKeys) {
-      if (Object.prototype.hasOwnProperty.call(body, key)) {
-        merged[key] = body[key]
-      }
-    }
-
-    updatedFields = hasFieldUpdates
-      ? validateDonationFields(merged)
-      : undefined
+  } else if (hasFieldUpdates) {
+    updatedFields = validateDonationFields(merged)
   }
 
   const update = {
@@ -328,5 +438,5 @@ export async function listPublicActiveRequests(limit = 20) {
     .limit(boundedLimit)
     .toArray()
 
-  return docs.map(serializeDonation)
+  return docs.map(serializePublicDonation)
 }

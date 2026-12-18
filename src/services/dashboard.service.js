@@ -1,7 +1,7 @@
 import { collections } from "../config/db.js"
 import { listRecentRequestsForDonor } from "./donation.service.js"
 
-const DONATION_STATUSES = ["inprogress", "done", "canceled"]
+const DONATION_STATUSES = ["pending", "inprogress", "done", "canceled"]
 
 function getLastSixMonths() {
   const now = new Date()
@@ -28,7 +28,7 @@ function getLastSixMonths() {
 }
 
 function emptyStatusCounts() {
-  return { inprogress: 0, done: 0, canceled: 0 }
+  return { pending: 0, inprogress: 0, done: 0, canceled: 0 }
 }
 
 export async function getOverviewStats() {
@@ -119,6 +119,7 @@ export async function getOverviewStats() {
     totalVolunteers,
     totalAdmins,
     totalRequests,
+    pendingRequests: statusCounts.pending,
     inProgressRequests: statusCounts.inprogress,
     completedRequests: statusCounts.done,
     canceledRequests: statusCounts.canceled,
@@ -153,7 +154,9 @@ export async function getDonorStats(donorId) {
   }
 
   return {
-    total: counts.inprogress + counts.done + counts.canceled,
+    total:
+      counts.pending + counts.inprogress + counts.done + counts.canceled,
+    pending: counts.pending,
     inprogress: counts.inprogress,
     done: counts.done,
     canceled: counts.canceled,
