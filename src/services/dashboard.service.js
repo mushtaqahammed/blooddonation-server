@@ -133,6 +133,35 @@ export async function getOverviewStats() {
   }
 }
 
+export async function getAdminStats() {
+  const { users, donationRequests, funding } = collections()
+
+  const [totalDonors, totalRequests, fundingAggregation] = await Promise.all([
+    users.countDocuments({ role: "donor", status: { $ne: "blocked" } }),
+    donationRequests.countDocuments({}),
+    funding
+      .aggregate([
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$amount" },
+            count: { $sum: 1 },
+          },
+        },
+      ])
+      .toArray(),
+  ])
+
+  const fundingSummary = fundingAggregation[0]
+
+  return {
+    totalDonors,
+    totalFunding: fundingSummary?.total ?? 0,
+    totalFundingRecords: fundingSummary?.count ?? 0,
+    totalRequests,
+  }
+}
+
 export async function getDonorStats(donorId) {
   const { donationRequests } = collections()
   const [statusAggregation, recentRequests] = await Promise.all([

@@ -1,6 +1,7 @@
 import { Router } from "express"
 
 import {
+  getAdminDashboard,
   getDonorDashboard,
   getOverview,
 } from "../controllers/dashboard.controller.js"
@@ -16,6 +17,12 @@ dashboardRouter.get(
   requireAuth,
   authorizeRoles("admin", "volunteer"),
   getOverview
+)
+dashboardRouter.get(
+  "/admin",
+  requireAuth,
+  authorizeRoles("admin"),
+  getAdminDashboard
 )
 dashboardRouter.get(
   "/donor",
