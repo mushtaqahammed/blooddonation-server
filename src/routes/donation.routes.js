@@ -24,6 +24,13 @@ donationRouter.get(
   authorizeRoles(),
   getDonationRequests
 )
+// Admin-only listing of every donation request in the system.
+donationRouter.get(
+  "/admin",
+  requireAuth,
+  authorizeRoles("admin"),
+  getDonationRequests
+)
 donationRouter.get(
   "/:id",
   requireAuth,
