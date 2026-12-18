@@ -22,6 +22,32 @@ function parseUserObjectId(id) {
   return new ObjectId(id)
 }
 
+function parsePositiveInteger(value, fallback) {
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+function canChangeRole(currentRole, nextRole) {
+  if (currentRole === nextRole) {
+    return true
+  }
+
+  if (currentRole === "donor") {
+    return nextRole === "volunteer" || nextRole === "admin"
+  }
+
+  if (currentRole === "volunteer") {
+    return nextRole === "admin"
+  }
+
+  if (currentRole === "admin") {
+    return false
+  }
+
+  // Allow repairing accounts with an unknown/missing role.
+  return nextRole === "donor" || nextRole === "volunteer" || nextRole === "admin"
+}
+
 async function countActiveAdmins(excludeId) {
   const { users } = collections()
   const filter = { role: "admin" }
@@ -79,13 +105,29 @@ export async function listUsersForAdmin(filters = {}) {
     }
   }
 
-  const docs = await users
-    .find(query)
-    .sort({ createdAt: -1 })
-    .limit(300)
-    .toArray()
+  const page = parsePositiveInteger(filters.page, 1)
+  const limit = Math.min(parsePositiveInteger(filters.limit, 10), 100)
+  const skip = (page - 1) * limit
 
-  return docs.map(serializeUser)
+  const [docs, total] = await Promise.all([
+    users
+      .find(query)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .toArray(),
+    users.countDocuments(query),
+  ])
+
+  return {
+    users: docs.map(serializeUser),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  }
 }
 
 export async function updateManagedUser(actingAdmin, targetId, rawBody) {
@@ -104,6 +146,15 @@ export async function updateManagedUser(actingAdmin, targetId, rawBody) {
     if (!isUserRole(body.role)) {
       throw new ApiError(400, "Please select a valid role.", "VALIDATION_ERROR")
     }
+
+    if (!canChangeRole(target.role, body.role)) {
+      throw new ApiError(
+        403,
+        "This role change is not allowed.",
+        "ROLE_CHANGE_FORBIDDEN"
+      )
+    }
+
     update.role = body.role
   }
 
@@ -118,7 +169,7 @@ export async function updateManagedUser(actingAdmin, targetId, rawBody) {
     throw new ApiError(400, "No changes were provided.", "VALIDATION_ERROR")
   }
 
-  if (targetId === actingAdmin.id) {
+  if (targetObjectId.toString() === actingAdmin.id) {
     if (update.role && update.role !== actingAdmin.role) {
       throw new ApiError(
         400,
