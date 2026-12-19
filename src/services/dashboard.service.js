@@ -38,6 +38,7 @@ export async function getOverviewStats() {
   const rangeStart = months[0].start
 
   const [
+    totalUsers,
     totalDonors,
     totalVolunteers,
     totalAdmins,
@@ -47,6 +48,7 @@ export async function getOverviewStats() {
     monthlyAggregation,
     bloodGroupAggregation,
   ] = await Promise.all([
+    users.countDocuments({}),
     users.countDocuments({ role: "donor", status: { $ne: "blocked" } }),
     users.countDocuments({ role: "volunteer", status: { $ne: "blocked" } }),
     users.countDocuments({ role: "admin", status: { $ne: "blocked" } }),
@@ -104,6 +106,7 @@ export async function getOverviewStats() {
   }))
 
   return {
+    totalUsers,
     totalDonors,
     totalVolunteers,
     totalAdmins,
@@ -125,13 +128,16 @@ export async function getOverviewStats() {
 export async function getAdminStats() {
   const { users, donationRequests } = collections()
 
-  const [totalDonors, totalRequests, fundingSummary] = await Promise.all([
-    users.countDocuments({ role: "donor", status: { $ne: "blocked" } }),
-    donationRequests.countDocuments({}),
-    getFundingSummary(),
-  ])
+  const [totalUsers, totalDonors, totalRequests, fundingSummary] =
+    await Promise.all([
+      users.countDocuments({}),
+      users.countDocuments({ role: "donor", status: { $ne: "blocked" } }),
+      donationRequests.countDocuments({}),
+      getFundingSummary(),
+    ])
 
   return {
+    totalUsers,
     totalDonors,
     totalFunding: fundingSummary.totalFunding,
     totalFundingRecords: fundingSummary.totalFundingRecords,
