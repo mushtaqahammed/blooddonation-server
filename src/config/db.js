@@ -39,11 +39,3 @@ export function collections() {
     stripeWebhookEvents: db.collection("stripeWebhookEvents"),
   }
 }
-
-export async function closeMongoDB() {
-  if (isConnected) {
-    await client.close()
-    isConnected = false
-    database = null
-  }
-}

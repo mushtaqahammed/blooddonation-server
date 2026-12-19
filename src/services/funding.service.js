@@ -3,9 +3,13 @@ import { ObjectId } from "mongodb"
 import {
   FUNDING_CURRENCY,
   FUNDING_KIND,
+  FUNDING_OPTION_ID,
+  FUNDING_PAID_STATUSES,
+  FUNDING_PURPOSE,
 } from "../config/funding.js"
 import { collections } from "../config/db.js"
 import { ApiError } from "../utils/api-error.js"
+import { reconcilePendingFundingPayments } from "./payment.service.js"
 import {
   serializeFunding,
   serializeFundingTransaction,
@@ -19,6 +23,39 @@ import {
 } from "../utils/validation.js"
 
 const FUNDING_FIELDS = ["title", "amount", "receivedDate", "note"]
+const MANUAL_FUNDING_EXCLUDED_STATUSES = [
+  "pending",
+  "processing",
+  "initiated",
+  "unpaid",
+  "failed",
+  "expired",
+  "canceled",
+  "cancelled",
+]
+
+/**
+ * Matches online funding payments across current and legacy document shapes.
+ * Funding documents created by the funding checkout store kind/purpose/optionId
+ * as "funding"; older records may only have optionId or purpose.
+ */
+function buildFundingPaymentFilter({ paidOnly = true } = {}) {
+  const clauses = [
+    {
+      $or: [
+        { kind: FUNDING_KIND },
+        { optionId: FUNDING_OPTION_ID },
+        { purpose: FUNDING_PURPOSE },
+      ],
+    },
+  ]
+
+  if (paidOnly) {
+    clauses.push({ status: { $in: FUNDING_PAID_STATUSES } })
+  }
+
+  return clauses.length === 1 ? clauses[0] : { $and: clauses }
+}
 
 function parseObjectId(id) {
   if (!isValidObjectId(id)) {
@@ -117,7 +154,11 @@ function parsePositiveInteger(value, fallback, maximum) {
  * Stripe funding payments whose status is verified as paid. Pending, failed,
  * expired, and cancelled payment attempts are never included.
  */
-export async function getFundingSummary() {
+export async function getFundingSummary({ reconcile = true } = {}) {
+  if (reconcile) {
+    await reconcilePendingFundingPayments()
+  }
+
   const { funding, payments } = collections()
   const [manualSummary, onlineSummary] = await Promise.all([
     funding
@@ -126,9 +167,7 @@ export async function getFundingSummary() {
           // Legacy admin-entered records have no status and are confirmed
           // funding. Exclude any explicitly non-successful status values.
           $match: {
-            status: {
-              $nin: ["pending", "failed", "expired", "canceled", "cancelled"],
-            },
+            status: { $nin: MANUAL_FUNDING_EXCLUDED_STATUSES },
           },
         },
         {
@@ -142,7 +181,7 @@ export async function getFundingSummary() {
       .toArray(),
     payments
       .aggregate([
-        { $match: { kind: FUNDING_KIND, status: "paid" } },
+        { $match: buildFundingPaymentFilter() },
         {
           $group: {
             _id: null,
@@ -177,8 +216,10 @@ export async function getFundingSummary() {
 export async function listFundingTransactions(rawQuery = {}) {
   const page = parsePositiveInteger(rawQuery?.page, 1, 1_000_000)
   const limit = parsePositiveInteger(rawQuery?.limit, 8, 50)
+  await reconcilePendingFundingPayments()
+
   const { payments } = collections()
-  const filter = { kind: FUNDING_KIND, status: "paid" }
+  const filter = buildFundingPaymentFilter()
   const skip = (page - 1) * limit
 
   const [docs, total, summary] = await Promise.all([
@@ -189,7 +230,7 @@ export async function listFundingTransactions(rawQuery = {}) {
       .limit(limit)
       .toArray(),
     payments.countDocuments(filter),
-    getFundingSummary(),
+    getFundingSummary({ reconcile: false }),
   ])
 
   return {

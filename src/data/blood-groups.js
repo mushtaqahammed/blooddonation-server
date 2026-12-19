@@ -1,4 +1,4 @@
-export const BLOOD_GROUPS = [
+const BLOOD_GROUPS = [
   "A+",
   "A-",
   "B+",

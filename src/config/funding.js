@@ -7,10 +7,17 @@ export const FUNDING_DESCRIPTION =
   "One-time funding contribution to support LifeDrop's blood donation community."
 export const FUNDING_PURPOSE = "funding"
 export const FUNDING_CURRENCY = "bdt"
-export const FUNDING_MIN_AMOUNT_MAJOR = 100
-export const FUNDING_MAX_AMOUNT_MAJOR = 100_000
-export const FUNDING_MIN_AMOUNT_MINOR = FUNDING_MIN_AMOUNT_MAJOR * 100
-export const FUNDING_MAX_AMOUNT_MINOR = FUNDING_MAX_AMOUNT_MAJOR * 100
+export const FUNDING_PAID_STATUSES = Object.freeze([
+  "paid",
+  "succeeded",
+  "success",
+  "successful",
+  "completed",
+])
+const FUNDING_MIN_AMOUNT_MAJOR = 100
+const FUNDING_MAX_AMOUNT_MAJOR = 100_000
+const FUNDING_MIN_AMOUNT_MINOR = FUNDING_MIN_AMOUNT_MAJOR * 100
+const FUNDING_MAX_AMOUNT_MINOR = FUNDING_MAX_AMOUNT_MAJOR * 100
 
 /**
  * Validates a user-entered funding amount (in major currency units) and

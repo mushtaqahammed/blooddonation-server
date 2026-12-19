@@ -10,7 +10,7 @@ const DURATION_UNITS_MS = {
   d: 24 * 60 * 60 * 1000,
 }
 
-export function parseDurationToMs(value) {
+function parseDurationToMs(value) {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value
   }
@@ -30,7 +30,7 @@ export function parseDurationToMs(value) {
   return Math.round(amount * DURATION_UNITS_MS[unit])
 }
 
-export function getTokenExpiry(rememberMe) {
+function getTokenExpiry(rememberMe) {
   return rememberMe ? env.rememberMeExpiresIn : env.jwtExpiresIn
 }
 

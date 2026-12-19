@@ -10,7 +10,7 @@ import {
   readRequiredString,
 } from "../utils/validation.js"
 
-export function validateContactFields(rawBody) {
+function validateContactFields(rawBody) {
   const body = readJsonBody(rawBody)
   const fullName = readRequiredString(body.fullName, "Full name", 120)
 

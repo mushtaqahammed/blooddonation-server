@@ -8,9 +8,9 @@ import {
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const CONTACT_PATTERN = /^\+?[0-9][0-9\s-]{7,17}$/
-export const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-export const TIME_ONLY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
-export const PUBLIC_REGISTRATION_ROLES = ["donor", "volunteer"]
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const TIME_ONLY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+const PUBLIC_REGISTRATION_ROLES = ["donor", "volunteer"]
 
 export function readJsonBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {

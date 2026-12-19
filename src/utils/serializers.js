@@ -1,5 +1,5 @@
-export const USER_ROLES = ["admin", "donor", "volunteer"]
-export const USER_STATUSES = ["active", "blocked"]
+const USER_ROLES = ["admin", "donor", "volunteer"]
+const USER_STATUSES = ["active", "blocked"]
 
 export function isUserRole(value) {
   return typeof value === "string" && USER_ROLES.includes(value)

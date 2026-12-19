@@ -5,13 +5,32 @@ function buildMongoUri() {
     return process.env.MONGODB_URI
   }
 
-  if (!process.env.DB_USER || !process.env.DB_PASS) {
+  const user = process.env.DB_USER?.trim()
+  const pass = process.env.DB_PASS
+  const hosts = (process.env.MONGODB_HOSTS || "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean)
+    .join(",")
+
+  if (!user || !pass || !hosts) {
     throw new Error(
-      "MongoDB configuration is missing. Set MONGODB_URI or both DB_USER and DB_PASS."
+      "MongoDB configuration is missing. Set MONGODB_URI or DB_USER, DB_PASS and MONGODB_HOSTS."
     )
   }
 
-  return `mongodb://${process.env.DB_USER}:${process.env.DB_PASS}@ac-jxjfbm0-shard-00-00.luq0gtl.mongodb.net:27017,ac-jxjfbm0-shard-00-01.luq0gtl.mongodb.net:27017,ac-jxjfbm0-shard-00-02.luq0gtl.mongodb.net:27017/?ssl=true&replicaSet=atlas-6e5ydt-shard-0&authSource=admin`
+  const replicaSet = process.env.MONGODB_REPLICA_SET?.trim()
+  const credentials = `${encodeURIComponent(user)}:${encodeURIComponent(pass)}`
+  const options = new URLSearchParams({
+    ssl: "true",
+    authSource: "admin",
+  })
+
+  if (replicaSet) {
+    options.set("replicaSet", replicaSet)
+  }
+
+  return `mongodb://${credentials}@${hosts}/?${options.toString()}`
 }
 
 if (!process.env.JWT_SECRET) {

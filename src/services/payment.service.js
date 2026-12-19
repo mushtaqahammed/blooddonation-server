@@ -33,7 +33,7 @@ const CHECKOUT_SESSION_PATTERN = /^cs_(?:test|live)_[A-Za-z0-9]+$/
 
 let paymentIndexesPromise = null
 
-export function ensurePaymentIndexes() {
+function ensurePaymentIndexes() {
   if (!paymentIndexesPromise) {
     const { payments, stripeWebhookEvents } = collections()
 
@@ -382,6 +382,92 @@ async function syncPendingPaymentWithStripe(payment) {
   }
 
   return payment
+}
+
+const RECONCILE_PENDING_LIMIT = 20
+let fundingReconciliationPromise = null
+
+function buildPendingFundingPaymentsFilter() {
+  return {
+    status: "pending",
+    stripeSessionId: { $type: "string", $regex: CHECKOUT_SESSION_PATTERN },
+    $or: [
+      { kind: FUNDING_KIND },
+      { optionId: FUNDING_OPTION_ID },
+      { purpose: FUNDING_PURPOSE },
+    ],
+  }
+}
+
+async function reconcilePendingFundingPaymentsNow() {
+  if (!env.stripeSecretKey) {
+    return
+  }
+
+  const { payments } = collections()
+  const pending = await payments
+    .find(buildPendingFundingPaymentsFilter())
+    .sort({ createdAt: -1 })
+    .limit(RECONCILE_PENDING_LIMIT)
+    .toArray()
+
+  if (pending.length === 0) {
+    return
+  }
+
+  await Promise.allSettled(
+    pending.map(async (payment) => {
+      try {
+        const session = await getStripeClient().checkout.sessions.retrieve(
+          payment.stripeSessionId,
+          {},
+          { timeout: 5000, maxNetworkRetries: 0 }
+        )
+
+        if (session.payment_status === "paid") {
+          await markPaymentPaid(payment, session)
+          return
+        }
+
+        if (session.status === "expired") {
+          await markPaymentExpired(payment)
+        }
+      } catch (error) {
+        if (error?.code === "resource_missing") {
+          await markPaymentFailed(payment)
+          return
+        }
+
+        logStripeError("Unable to reconcile Stripe funding payment:", error)
+      }
+    })
+  )
+}
+
+/**
+ * Re-verifies pending funding checkouts with Stripe so a completed payment is
+ * reflected in funding totals even if the webhook or success redirect was
+ * missed. Failed Stripe lookups never break dashboard reads.
+ */
+export async function reconcilePendingFundingPayments() {
+  if (!env.stripeSecretKey) {
+    return
+  }
+
+  if (!fundingReconciliationPromise) {
+    fundingReconciliationPromise = reconcilePendingFundingPaymentsNow()
+      .catch((error) => {
+        console.error(
+          "Unable to reconcile pending funding payments:",
+          error instanceof Error ? error.message : error
+        )
+      })
+      .finally(() => {
+        fundingReconciliationPromise = null
+      })
+  }
+
+  await fundingReconciliationPromise
 }
 
 export function listPaymentOptions() {

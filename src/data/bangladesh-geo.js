@@ -1,7 +1,7 @@
 // Generated from https://github.com/nuhil/bangladesh-geocode
 // Shared with the frontend for server-side location validation.
 
-export const districts = [
+const districts = [
   { id: "1", name: "Cumilla" },
   { id: "2", name: "Feni" },
   { id: "3", name: "Brahmanbaria" },
@@ -68,7 +68,7 @@ export const districts = [
   { id: "64", name: "Netrakona" },
 ]
 
-export const upazilas = [
+const upazilas = [
   { id: "1", districtId: "1", name: "Debidwar" },
   { id: "2", districtId: "1", name: "Barura" },
   { id: "3", districtId: "1", name: "Brahmanpara" },
@@ -566,7 +566,7 @@ export const upazilas = [
   { id: "495", districtId: "38", name: "Shayestaganj" },
 ]
 
-export function getUpazilasByDistrict(districtId) {
+function getUpazilasByDistrict(districtId) {
   if (!districtId) {
     return []
   }
