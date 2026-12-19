@@ -34,6 +34,9 @@ export function collections() {
     accounts: db.collection("account"),
     donationRequests: db.collection("donationRequests"),
     funding: db.collection("funding"),
+    contactMessages: db.collection("contactMessages"),
+    payments: db.collection("payments"),
+    stripeWebhookEvents: db.collection("stripeWebhookEvents"),
   }
 }
 

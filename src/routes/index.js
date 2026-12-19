@@ -1,9 +1,12 @@
 import { Router } from "express"
 
 import { authRouter } from "./auth.routes.js"
+import { contactRouter } from "./contact.routes.js"
 import { dashboardRouter } from "./dashboard.routes.js"
 import { donationRouter } from "./donation.routes.js"
+import { donorRouter } from "./donor.routes.js"
 import { fundingRouter } from "./funding.routes.js"
+import { paymentRouter } from "./payment.routes.js"
 import { uploadRouter } from "./upload.routes.js"
 import { userRouter } from "./user.routes.js"
 
@@ -15,6 +18,9 @@ apiRouter.get("/health", (req, res) => {
 apiRouter.use("/auth", authRouter)
 apiRouter.use("/users", userRouter)
 apiRouter.use("/donation-requests", donationRouter)
+apiRouter.use("/donors", donorRouter)
 apiRouter.use("/funding", fundingRouter)
+apiRouter.use("/payments", paymentRouter)
 apiRouter.use("/dashboard", dashboardRouter)
 apiRouter.use("/uploads", uploadRouter)
+apiRouter.use("/contact", contactRouter)

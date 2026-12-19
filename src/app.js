@@ -3,6 +3,7 @@ import cors from "cors"
 import express from "express"
 
 import { env } from "./config/env.js"
+import { stripeWebhook } from "./controllers/payment.controller.js"
 import { apiRouter } from "./routes/index.js"
 import { errorHandler, notFoundHandler } from "./utils/api-error.js"
 
@@ -28,6 +29,14 @@ app.use(
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 )
+// Stripe requires the raw, unparsed request body for webhook signature
+// verification, so this route must be registered before express.json().
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  stripeWebhook
+)
+
 app.use(cookieParser())
 app.use(express.json({ limit: "100kb" }))
 

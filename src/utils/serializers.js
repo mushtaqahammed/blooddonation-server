@@ -29,6 +29,20 @@ export function serializeUser(doc) {
   }
 }
 
+/**
+ * Minimal public donor card data. Never includes email, IDs, avatar or
+ * account metadata. Active status is the existing availability signal.
+ */
+export function serializePublicDonor(doc) {
+  return {
+    name: doc.name?.trim() || "LifeDrop Donor",
+    bloodGroup: doc.bloodGroup,
+    district: doc.district,
+    upazila: doc.upazila,
+    isAvailable: normalizeUserStatus(doc.status) === "active",
+  }
+}
+
 export function serializeDonation(doc) {
   const donationDate = doc.donationDate ?? doc.neededDate ?? ""
   const message = doc.message ?? doc.notes ?? ""
@@ -90,6 +104,41 @@ export function serializeFunding(doc) {
     receivedDate: doc.receivedDate,
     note: doc.note ?? "",
     createdByName: doc.createdByName ?? "",
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+  }
+}
+
+export function serializePaymentOption(option) {
+  return {
+    id: option.id,
+    name: option.name,
+    description: option.description,
+    purpose: option.purpose,
+    amount: option.amount,
+    currency: option.currency,
+  }
+}
+
+export function serializePayment(doc) {
+  return {
+    id: doc._id.toString(),
+    optionId: doc.optionId,
+    optionName: doc.optionName,
+    description: doc.description ?? "",
+    purpose: doc.purpose,
+    paymentType: doc.paymentType ?? "one-time",
+    amount: doc.amount,
+    currency: doc.currency,
+    status: doc.status,
+    stripeSessionId: doc.stripeSessionId ?? null,
+    stripePaymentIntentId: doc.stripePaymentIntentId ?? null,
+    checkoutExpiresAt: doc.checkoutExpiresAt
+      ? doc.checkoutExpiresAt.toISOString()
+      : null,
+    paidAt: doc.paidAt ? doc.paidAt.toISOString() : null,
+    expiredAt: doc.expiredAt ? doc.expiredAt.toISOString() : null,
+    failedAt: doc.failedAt ? doc.failedAt.toISOString() : null,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   }
