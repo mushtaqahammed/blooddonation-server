@@ -2,8 +2,11 @@ import { Router } from "express"
 
 import {
   createFunding,
+  createFundingCheckout,
   deleteFunding,
   getFunding,
+  getFundingSummaryController,
+  getFundingTransactions,
   updateFunding,
 } from "../controllers/funding.controller.js"
 import {
@@ -13,6 +16,24 @@ import {
 
 export const fundingRouter = Router()
 
+fundingRouter.get(
+  "/transactions",
+  requireAuth,
+  authorizeRoles(),
+  getFundingTransactions
+)
+fundingRouter.post(
+  "/checkout-sessions",
+  requireAuth,
+  authorizeRoles(),
+  createFundingCheckout
+)
+fundingRouter.get(
+  "/summary",
+  requireAuth,
+  authorizeRoles("admin", "volunteer"),
+  getFundingSummaryController
+)
 fundingRouter.get(
   "/",
   requireAuth,

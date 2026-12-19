@@ -1,5 +1,6 @@
 import { collections } from "../config/db.js"
 import { listRecentRequestsForDonor } from "./donation.service.js"
+import { getFundingSummary } from "./funding.service.js"
 
 const DONATION_STATUSES = ["pending", "inprogress", "done", "canceled"]
 
@@ -32,7 +33,7 @@ function emptyStatusCounts() {
 }
 
 export async function getOverviewStats() {
-  const { users, donationRequests, funding } = collections()
+  const { users, donationRequests } = collections()
   const months = getLastSixMonths()
   const rangeStart = months[0].start
 
@@ -42,7 +43,7 @@ export async function getOverviewStats() {
     totalAdmins,
     totalRequests,
     statusAggregation,
-    fundingAggregation,
+    fundingSummary,
     monthlyAggregation,
     bloodGroupAggregation,
   ] = await Promise.all([
@@ -53,17 +54,7 @@ export async function getOverviewStats() {
     donationRequests
       .aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }])
       .toArray(),
-    funding
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            total: { $sum: "$amount" },
-            count: { $sum: 1 },
-          },
-        },
-      ])
-      .toArray(),
+    getFundingSummary(),
     donationRequests
       .aggregate([
         { $match: { createdAt: { $gte: rangeStart } } },
@@ -112,8 +103,6 @@ export async function getOverviewStats() {
     count: monthlyMap.get(month.key) ?? 0,
   }))
 
-  const totalFunding = fundingAggregation[0]
-
   return {
     totalDonors,
     totalVolunteers,
@@ -123,8 +112,8 @@ export async function getOverviewStats() {
     inProgressRequests: statusCounts.inprogress,
     completedRequests: statusCounts.done,
     canceledRequests: statusCounts.canceled,
-    totalFunding: totalFunding?.total ?? 0,
-    totalFundingRecords: totalFunding?.count ?? 0,
+    totalFunding: fundingSummary.totalFunding,
+    totalFundingRecords: fundingSummary.totalFundingRecords,
     statusCounts,
     monthlyRequests,
     bloodGroupCounts: bloodGroupAggregation
@@ -134,30 +123,18 @@ export async function getOverviewStats() {
 }
 
 export async function getAdminStats() {
-  const { users, donationRequests, funding } = collections()
+  const { users, donationRequests } = collections()
 
-  const [totalDonors, totalRequests, fundingAggregation] = await Promise.all([
+  const [totalDonors, totalRequests, fundingSummary] = await Promise.all([
     users.countDocuments({ role: "donor", status: { $ne: "blocked" } }),
     donationRequests.countDocuments({}),
-    funding
-      .aggregate([
-        {
-          $group: {
-            _id: null,
-            total: { $sum: "$amount" },
-            count: { $sum: 1 },
-          },
-        },
-      ])
-      .toArray(),
+    getFundingSummary(),
   ])
-
-  const fundingSummary = fundingAggregation[0]
 
   return {
     totalDonors,
-    totalFunding: fundingSummary?.total ?? 0,
-    totalFundingRecords: fundingSummary?.count ?? 0,
+    totalFunding: fundingSummary.totalFunding,
+    totalFundingRecords: fundingSummary.totalFundingRecords,
     totalRequests,
   }
 }

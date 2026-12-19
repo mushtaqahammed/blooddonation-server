@@ -3,6 +3,15 @@ import { ObjectId } from "mongodb"
 import { collections } from "../config/db.js"
 import { env } from "../config/env.js"
 import {
+  FUNDING_CURRENCY,
+  FUNDING_DESCRIPTION,
+  FUNDING_KIND,
+  FUNDING_OPTION_ID,
+  FUNDING_OPTION_NAME,
+  FUNDING_PURPOSE,
+  parseFundingAmountToMinor,
+} from "../config/funding.js"
+import {
   PAYMENT_OPTIONS,
   PAYMENT_TYPE_ONE_TIME,
   findPaymentOption,
@@ -41,6 +50,7 @@ export function ensurePaymentIndexes() {
         }
       ),
       payments.createIndex({ userId: 1, createdAt: -1 }),
+      payments.createIndex({ kind: 1, status: 1, paidAt: -1 }),
       stripeWebhookEvents.createIndex(
         { processedAt: 1 },
         { expireAfterSeconds: 30 * 24 * 60 * 60 }
@@ -152,6 +162,40 @@ function validatePaidSession(payment, session) {
   ) {
     throw new Error(
       "Stripe checkout session metadata does not match the payment record."
+    )
+  }
+
+  const metadataUserId = session.metadata?.userId
+
+  if (
+    metadataUserId !== undefined &&
+    metadataUserId !== payment.userId.toString()
+  ) {
+    throw new Error(
+      "Stripe checkout session user metadata does not match the payment record."
+    )
+  }
+
+  const metadataOptionId = session.metadata?.optionId
+
+  if (
+    metadataOptionId !== undefined &&
+    metadataOptionId !== payment.optionId
+  ) {
+    throw new Error(
+      "Stripe checkout session option metadata does not match the payment record."
+    )
+  }
+
+  const metadataKind = session.metadata?.kind
+
+  if (
+    metadataKind !== undefined &&
+    payment.kind !== undefined &&
+    metadataKind !== payment.kind
+  ) {
+    throw new Error(
+      "Stripe checkout session kind metadata does not match the payment record."
     )
   }
 }
@@ -497,31 +541,150 @@ function buildCheckoutSessionParams(user, option, paymentId) {
   }
 }
 
-export async function createPaymentCheckoutSession(user, rawBody) {
-  const userId = parseUserId(user)
-  const body = readJsonBody(rawBody)
-  const optionId = readRequiredString(body.optionId, "Payment option", 60)
-  const option = findPaymentOption(optionId)
+function buildFundingCheckoutSessionParams(user, amount, paymentId) {
+  return {
+    mode: "payment",
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: FUNDING_CURRENCY,
+          unit_amount: amount,
+          product_data: {
+            name: FUNDING_OPTION_NAME,
+            description: FUNDING_DESCRIPTION,
+          },
+        },
+      },
+    ],
+    client_reference_id: user.id,
+    customer_email: user.email,
+    metadata: {
+      paymentId: paymentId.toString(),
+      userId: user.id,
+      optionId: FUNDING_OPTION_ID,
+      purpose: FUNDING_PURPOSE,
+      kind: FUNDING_KIND,
+    },
+    success_url: `${env.clientUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}&from=funding`,
+    cancel_url: `${env.clientUrl}/funding?payment=cancelled`,
+  }
+}
 
-  if (!option) {
-    throw new ApiError(
-      400,
-      "Please select a valid payment option.",
-      "INVALID_PAYMENT_OPTION"
+async function prepareExistingFundingCheckout(existing, requestedAmount) {
+  if (
+    existing.amount === requestedAmount &&
+    existing.currency === FUNDING_CURRENCY
+  ) {
+    return true
+  }
+
+  if (!existing.stripeSessionId) {
+    const ageMs = Date.now() - existing.createdAt.getTime()
+
+    if (ageMs < PENDING_CHECKOUT_STALE_MS) {
+      throw new ApiError(
+        409,
+        "A checkout session is already being prepared. Please try again in a moment.",
+        "CHECKOUT_IN_PROGRESS"
+      )
+    }
+
+    const { payments } = collections()
+    await payments.deleteOne({
+      _id: existing._id,
+      status: "pending",
+      stripeSessionId: { $exists: false },
+    })
+    return false
+  }
+
+  let session
+
+  try {
+    session = await getStripeClient().checkout.sessions.retrieve(
+      existing.stripeSessionId
+    )
+  } catch (error) {
+    if (error?.code === "resource_missing") {
+      await markPaymentFailed(existing)
+      return false
+    }
+
+    throw mapStripeError(
+      error,
+      "Unable to verify your existing checkout session. Please try again."
     )
   }
 
+  if (session.payment_status === "paid") {
+    validatePaidSession(existing, session)
+    await markPaymentPaid(existing, session)
+    return false
+  }
+
+  if (session.status === "expired") {
+    await markPaymentExpired(existing)
+    return false
+  }
+
+  if (session.status === "open") {
+    try {
+      await getStripeClient().checkout.sessions.expire(session.id)
+    } catch (error) {
+      if (error?.code !== "resource_missing") {
+        throw mapStripeError(
+          error,
+          "Unable to replace your previous checkout session. Please try again."
+        )
+      }
+    }
+
+    await markPaymentExpired(existing)
+    return false
+  }
+
+  throw new ApiError(
+    409,
+    "Your previous funding payment is still being processed. Please check your payment history shortly.",
+    "PAYMENT_PROCESSING"
+  )
+}
+
+async function createPendingCheckoutSession({
+  user,
+  userId,
+  optionId,
+  optionName,
+  description,
+  purpose,
+  amount,
+  currency,
+  kind,
+  buildSessionParams,
+  prepareExisting,
+}) {
   await ensurePaymentIndexes()
 
   const { payments } = collections()
-  const existing = await payments.findOne({
+  let existing = await payments.findOne({
     userId,
-    optionId: option.id,
+    optionId,
     status: "pending",
   })
 
+  if (existing && prepareExisting) {
+    const keepExisting = await prepareExisting(existing)
+
+    if (!keepExisting) {
+      existing = null
+    }
+  }
+
   if (existing) {
-    const reused = await findReusablePendingCheckout(existing, option)
+    const reused = await findReusablePendingCheckout(existing, {
+      name: optionName,
+    })
 
     if (reused?.alreadyPaid) {
       throw new ApiError(
@@ -547,14 +710,15 @@ export async function createPaymentCheckoutSession(user, rawBody) {
     userId,
     userEmail: user.email,
     userName: user.name ?? "",
-    optionId: option.id,
-    optionName: option.name,
-    description: option.description,
-    purpose: option.purpose,
+    optionId,
+    optionName,
+    description,
+    purpose,
     paymentType: PAYMENT_TYPE_ONE_TIME,
-    amount: option.amount,
-    currency: option.currency,
+    amount,
+    currency,
     status: "pending",
+    ...(kind ? { kind, gateway: "stripe" } : {}),
     stripePaymentIntentId: null,
     checkoutExpiresAt: null,
     paidAt: null,
@@ -583,7 +747,7 @@ export async function createPaymentCheckoutSession(user, rawBody) {
   try {
     const stripe = getStripeClient()
     session = await stripe.checkout.sessions.create(
-      buildCheckoutSessionParams(user, option, paymentId),
+      buildSessionParams(paymentId),
       { idempotencyKey: `payment-checkout-${paymentId.toString()}` }
     )
 
@@ -650,6 +814,56 @@ export async function createPaymentCheckoutSession(user, rawBody) {
     checkoutUrl: session.url,
     reused: false,
   }
+}
+
+export async function createPaymentCheckoutSession(user, rawBody) {
+  const userId = parseUserId(user)
+  const body = readJsonBody(rawBody)
+  const optionId = readRequiredString(body.optionId, "Payment option", 60)
+  const option = findPaymentOption(optionId)
+
+  if (!option) {
+    throw new ApiError(
+      400,
+      "Please select a valid payment option.",
+      "INVALID_PAYMENT_OPTION"
+    )
+  }
+
+  return createPendingCheckoutSession({
+    user,
+    userId,
+    optionId: option.id,
+    optionName: option.name,
+    description: option.description,
+    purpose: option.purpose,
+    amount: option.amount,
+    currency: option.currency,
+    buildSessionParams: (paymentId) =>
+      buildCheckoutSessionParams(user, option, paymentId),
+  })
+}
+
+export async function createFundingCheckoutSession(user, rawBody) {
+  const userId = parseUserId(user)
+  const body = readJsonBody(rawBody)
+  const amount = parseFundingAmountToMinor(body.amount)
+
+  return createPendingCheckoutSession({
+    user,
+    userId,
+    optionId: FUNDING_OPTION_ID,
+    optionName: FUNDING_OPTION_NAME,
+    description: FUNDING_DESCRIPTION,
+    purpose: FUNDING_PURPOSE,
+    amount,
+    currency: FUNDING_CURRENCY,
+    kind: FUNDING_KIND,
+    buildSessionParams: (paymentId) =>
+      buildFundingCheckoutSessionParams(user, amount, paymentId),
+    prepareExisting: (existing) =>
+      prepareExistingFundingCheckout(existing, amount),
+  })
 }
 
 export async function handleStripeWebhook(rawBody, signature) {

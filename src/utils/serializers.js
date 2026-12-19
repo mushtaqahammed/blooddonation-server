@@ -123,6 +123,7 @@ export function serializePaymentOption(option) {
 export function serializePayment(doc) {
   return {
     id: doc._id.toString(),
+    kind: doc.kind ?? "payment",
     optionId: doc.optionId,
     optionName: doc.optionName,
     description: doc.description ?? "",
@@ -141,5 +142,29 @@ export function serializePayment(doc) {
     failedAt: doc.failedAt ? doc.failedAt.toISOString() : null,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
+  }
+}
+
+/**
+ * Minimal public funding transaction row. Deliberately omits user IDs, email,
+ * Stripe session/payment intent identifiers, and other internal details.
+ */
+export function serializeFundingTransaction(doc) {
+  const fundingDate =
+    doc.paidAt ?? doc.updatedAt ?? doc.createdAt ?? new Date()
+  const date =
+    fundingDate instanceof Date ? fundingDate : new Date(fundingDate)
+  const rawName = typeof doc.userName === "string" ? doc.userName.trim() : ""
+  const isEmailLike = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawName)
+
+  return {
+    id: doc._id.toString(),
+    donorName:
+      rawName && !isEmailLike ? rawName : "LifeDrop Supporter",
+    amount: doc.amount,
+    currency: doc.currency,
+    fundingDate: Number.isNaN(date.getTime())
+      ? new Date().toISOString()
+      : date.toISOString(),
   }
 }

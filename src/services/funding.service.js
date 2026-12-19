@@ -1,8 +1,15 @@
 import { ObjectId } from "mongodb"
 
+import {
+  FUNDING_CURRENCY,
+  FUNDING_KIND,
+} from "../config/funding.js"
 import { collections } from "../config/db.js"
 import { ApiError } from "../utils/api-error.js"
-import { serializeFunding } from "../utils/serializers.js"
+import {
+  serializeFunding,
+  serializeFundingTransaction,
+} from "../utils/serializers.js"
 import {
   isValidObjectId,
   readJsonBody,
@@ -77,6 +84,124 @@ export async function listFundingRecords() {
     .toArray()
 
   return docs.map(serializeFunding)
+}
+
+function parsePositiveInteger(value, fallback, maximum) {
+  if (value === undefined || value === null || value === "") {
+    return fallback
+  }
+
+  if (typeof value !== "string" || !/^\d+$/.test(value.trim())) {
+    throw new ApiError(
+      400,
+      "Pagination parameters must be positive whole numbers.",
+      "VALIDATION_ERROR"
+    )
+  }
+
+  const parsed = Number(value.trim())
+
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maximum) {
+    throw new ApiError(
+      400,
+      "Pagination parameters are out of range.",
+      "VALIDATION_ERROR"
+    )
+  }
+
+  return parsed
+}
+
+/**
+ * Total successful funding = admin-confirmed manual funding records plus
+ * Stripe funding payments whose status is verified as paid. Pending, failed,
+ * expired, and cancelled payment attempts are never included.
+ */
+export async function getFundingSummary() {
+  const { funding, payments } = collections()
+  const [manualSummary, onlineSummary] = await Promise.all([
+    funding
+      .aggregate([
+        {
+          // Legacy admin-entered records have no status and are confirmed
+          // funding. Exclude any explicitly non-successful status values.
+          $match: {
+            status: {
+              $nin: ["pending", "failed", "expired", "canceled", "cancelled"],
+            },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$amount" },
+            count: { $sum: 1 },
+          },
+        },
+      ])
+      .toArray(),
+    payments
+      .aggregate([
+        { $match: { kind: FUNDING_KIND, status: "paid" } },
+        {
+          $group: {
+            _id: null,
+            totalMinor: { $sum: "$amount" },
+            count: { $sum: 1 },
+          },
+        },
+      ])
+      .toArray(),
+  ])
+
+  const manualTotal = Number(manualSummary[0]?.total) || 0
+  const manualCount = manualSummary[0]?.count ?? 0
+  const onlineTotalMinor = Number(onlineSummary[0]?.totalMinor) || 0
+  const onlineCount = onlineSummary[0]?.count ?? 0
+  const onlineTotal = onlineTotalMinor / 100
+
+  return {
+    totalFunding: Math.round((manualTotal + onlineTotal) * 100) / 100,
+    totalFundingRecords: manualCount + onlineCount,
+    verifiedOnlineFunding: Math.round(onlineTotal * 100) / 100,
+    verifiedOnlineTransactions: onlineCount,
+    currency: FUNDING_CURRENCY,
+  }
+}
+
+/**
+ * Paginated list of verified successful online funding transactions,
+ * newest first. Only donor name, amount, currency, and funding date are
+ * returned for public consumption within the authenticated funding page.
+ */
+export async function listFundingTransactions(rawQuery = {}) {
+  const page = parsePositiveInteger(rawQuery?.page, 1, 1_000_000)
+  const limit = parsePositiveInteger(rawQuery?.limit, 8, 50)
+  const { payments } = collections()
+  const filter = { kind: FUNDING_KIND, status: "paid" }
+  const skip = (page - 1) * limit
+
+  const [docs, total, summary] = await Promise.all([
+    payments
+      .find(filter)
+      .sort({ paidAt: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .toArray(),
+    payments.countDocuments(filter),
+    getFundingSummary(),
+  ])
+
+  return {
+    transactions: docs.map(serializeFundingTransaction),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+    summary,
+  }
 }
 
 export async function createFundingRecord(user, rawBody) {
