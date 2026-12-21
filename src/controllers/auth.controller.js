@@ -22,7 +22,8 @@ function authCookieOptions(maxAge) {
   return options
 }
 
-function setAuthCookie(res, token, rememberMe) {
+function issueSession(res, user, rememberMe) {
+  const token = signAuthToken(user.id, rememberMe)
   res.cookie(
     env.cookieName,
     token,
@@ -32,16 +33,14 @@ function setAuthCookie(res, token, rememberMe) {
 
 export const signUp = asyncHandler(async (req, res) => {
   const user = await registerUser(req.body)
-  const token = signAuthToken(user.id, false)
-  setAuthCookie(res, token, false)
+  issueSession(res, user, false)
 
   res.status(200).json({ user })
 })
 
 export const signIn = asyncHandler(async (req, res) => {
   const { user, rememberMe } = await signInUser(req.body)
-  const token = signAuthToken(user.id, rememberMe)
-  setAuthCookie(res, token, rememberMe)
+  issueSession(res, user, rememberMe)
 
   res.status(200).json({ user })
 })

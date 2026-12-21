@@ -10,7 +10,9 @@ import {
 } from "../data/bangladesh-geo.js"
 import {
   CONTACT_PATTERN,
-  isValidObjectId,
+  escapeRegex,
+  parseObjectId,
+  parsePositiveInteger,
   readJsonBody,
   readOptionalQueryString,
   readRequiredString,
@@ -41,19 +43,6 @@ function isUrgencyLevel(value) {
 
 function hasOwn(source, key) {
   return Object.prototype.hasOwnProperty.call(source, key)
-}
-
-function parseObjectId(id) {
-  if (!isValidObjectId(id)) {
-    throw new ApiError(404, "Donation request not found.", "NOT_FOUND")
-  }
-
-  return new ObjectId(id)
-}
-
-function parsePositiveInteger(value, fallback) {
-  const parsed = Number.parseInt(value, 10)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
 function validateDonationFields(source) {
@@ -165,7 +154,9 @@ function assertCanAccessDonation(user, doc) {
 
 async function findDonationDoc(id) {
   const { donationRequests } = collections()
-  const doc = await donationRequests.findOne({ _id: parseObjectId(id) })
+  const doc = await donationRequests.findOne({
+    _id: parseObjectId(id, "Donation request not found."),
+  })
 
   if (!doc) {
     throw new ApiError(404, "Donation request not found.", "NOT_FOUND")
@@ -199,8 +190,7 @@ export async function listDonationRequestsForUser(user, filters = {}) {
   const search = readOptionalQueryString(filters.search)
 
   if (search) {
-    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    const regex = { $regex: escaped, $options: "i" }
+    const regex = { $regex: escapeRegex(search), $options: "i" }
     query.$or = [
       { recipientName: regex },
       { hospitalName: regex },
@@ -281,7 +271,7 @@ export async function createDonationRequest(user, rawBody) {
 }
 
 export async function confirmDonationRequest(user, id) {
-  const objectId = parseObjectId(id)
+  const objectId = parseObjectId(id, "Donation request not found.")
   const { donationRequests } = collections()
   const now = new Date()
   // The status condition makes claiming a request atomic: only one donor can

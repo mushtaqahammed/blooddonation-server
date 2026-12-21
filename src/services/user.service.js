@@ -1,5 +1,3 @@
-import { ObjectId } from "mongodb"
-
 import { collections } from "../config/db.js"
 import { ApiError } from "../utils/api-error.js"
 import {
@@ -9,27 +7,12 @@ import {
   serializeUser,
 } from "../utils/serializers.js"
 import {
-  isValidObjectId,
+  escapeRegex,
+  parseObjectId,
+  parsePositiveInteger,
   readJsonBody,
   readOptionalQueryString,
 } from "../utils/validation.js"
-
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-}
-
-function parseUserObjectId(id) {
-  if (!isValidObjectId(id)) {
-    throw new ApiError(404, "User not found.", "NOT_FOUND")
-  }
-
-  return new ObjectId(id)
-}
-
-function parsePositiveInteger(value, fallback) {
-  const parsed = Number.parseInt(value, 10)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
-}
 
 function canChangeRole(currentRole, nextRole) {
   if (currentRole === nextRole) {
@@ -139,7 +122,7 @@ export async function listUsersForAdmin(filters = {}) {
 export async function updateManagedUser(actingAdmin, targetId, rawBody) {
   const body = readJsonBody(rawBody)
   const { users } = collections()
-  const targetObjectId = parseUserObjectId(targetId)
+  const targetObjectId = parseObjectId(targetId, "User not found.")
   const target = await users.findOne({ _id: targetObjectId })
 
   if (!target) {

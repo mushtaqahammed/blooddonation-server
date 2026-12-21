@@ -1,3 +1,5 @@
+import { ObjectId } from "mongodb"
+
 import { ApiError } from "./api-error.js"
 import { isBloodGroup } from "../data/blood-groups.js"
 import {
@@ -6,11 +8,29 @@ import {
   isUpazilaInDistrict,
 } from "../data/bangladesh-geo.js"
 
-export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const CONTACT_PATTERN = /^\+?[0-9][0-9\s-]{7,17}$/
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TIME_ONLY_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const PUBLIC_REGISTRATION_ROLES = ["donor", "volunteer"]
+
+export function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+export function readEmail(value) {
+  const email = typeof value === "string" ? value.trim().toLowerCase() : ""
+
+  if (!email || !EMAIL_PATTERN.test(email) || email.length > 254) {
+    throw new ApiError(
+      400,
+      "Please enter a valid email address.",
+      "INVALID_EMAIL"
+    )
+  }
+
+  return email
+}
 
 export function readJsonBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -133,21 +153,17 @@ export function parseObjectId(id, message = "Resource not found.") {
     throw new ApiError(404, message, "NOT_FOUND")
   }
 
-  return id
+  return new ObjectId(id)
+}
+
+export function parsePositiveInteger(value, fallback) {
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
 export function validateRegistrationFields(body) {
   const name = readRequiredString(body.name, "Full name", 120)
-  const email =
-    typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
-
-  if (!email || !EMAIL_PATTERN.test(email) || email.length > 254) {
-    throw new ApiError(
-      400,
-      "Please enter a valid email address.",
-      "INVALID_EMAIL"
-    )
-  }
+  const email = readEmail(body.email)
 
   const password = typeof body.password === "string" ? body.password : ""
 

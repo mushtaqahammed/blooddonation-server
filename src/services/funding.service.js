@@ -15,7 +15,7 @@ import {
   serializeFundingTransaction,
 } from "../utils/serializers.js"
 import {
-  isValidObjectId,
+  parseObjectId,
   readJsonBody,
   readOptionalString,
   readRequiredString,
@@ -55,14 +55,6 @@ function buildFundingPaymentFilter({ paidOnly = true } = {}) {
   }
 
   return clauses.length === 1 ? clauses[0] : { $and: clauses }
-}
-
-function parseObjectId(id) {
-  if (!isValidObjectId(id)) {
-    throw new ApiError(404, "Funding record not found.", "NOT_FOUND")
-  }
-
-  return new ObjectId(id)
 }
 
 function parseAmount(value) {
@@ -266,7 +258,9 @@ export async function createFundingRecord(user, rawBody) {
 export async function updateFundingRecord(id, rawBody) {
   const body = readJsonBody(rawBody)
   const { funding } = collections()
-  const existing = await funding.findOne({ _id: parseObjectId(id) })
+  const existing = await funding.findOne({
+    _id: parseObjectId(id, "Funding record not found."),
+  })
 
   if (!existing) {
     throw new ApiError(404, "Funding record not found.", "NOT_FOUND")
@@ -304,7 +298,9 @@ export async function updateFundingRecord(id, rawBody) {
 
 export async function deleteFundingRecord(id) {
   const { funding } = collections()
-  const result = await funding.deleteOne({ _id: parseObjectId(id) })
+  const result = await funding.deleteOne({
+    _id: parseObjectId(id, "Funding record not found."),
+  })
 
   if (result.deletedCount === 0) {
     throw new ApiError(404, "Funding record not found.", "NOT_FOUND")

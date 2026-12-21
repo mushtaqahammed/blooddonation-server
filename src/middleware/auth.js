@@ -34,68 +34,68 @@ function extractToken(req) {
  * Role and account status always come from the database, never from the token
  * or any client-supplied value.
  */
-export function requireAuth(req, res, next) {
-  Promise.resolve()
-    .then(async () => {
-      const token = extractToken(req)
+export async function requireAuth(req, res, next) {
+  try {
+    const token = extractToken(req)
 
-      if (!token) {
-        throw new ApiError(
-          401,
-          "You must be signed in to continue.",
-          "UNAUTHORIZED"
-        )
-      }
+    if (!token) {
+      throw new ApiError(
+        401,
+        "You must be signed in to continue.",
+        "UNAUTHORIZED"
+      )
+    }
 
-      let payload
+    let payload
 
-      try {
-        payload = verifyAuthToken(token)
-      } catch {
-        throw new ApiError(
-          401,
-          "Your session is invalid or has expired. Please sign in again.",
-          "UNAUTHORIZED"
-        )
-      }
+    try {
+      payload = verifyAuthToken(token)
+    } catch {
+      throw new ApiError(
+        401,
+        "Your session is invalid or has expired. Please sign in again.",
+        "UNAUTHORIZED"
+      )
+    }
 
-      const userId = typeof payload?.sub === "string" ? payload.sub : ""
+    const userId = typeof payload?.sub === "string" ? payload.sub : ""
 
-      if (!ObjectId.isValid(userId)) {
-        throw new ApiError(
-          401,
-          "Your session is invalid or has expired. Please sign in again.",
-          "UNAUTHORIZED"
-        )
-      }
+    if (!ObjectId.isValid(userId)) {
+      throw new ApiError(
+        401,
+        "Your session is invalid or has expired. Please sign in again.",
+        "UNAUTHORIZED"
+      )
+    }
 
-      const { users } = collections()
-      const userDoc = await users.findOne({ _id: new ObjectId(userId) })
+    const { users } = collections()
+    const userDoc = await users.findOne({ _id: new ObjectId(userId) })
 
-      if (!userDoc) {
-        throw new ApiError(
-          401,
-          "Your session is no longer valid. Please sign in again.",
-          "UNAUTHORIZED"
-        )
-      }
+    if (!userDoc) {
+      throw new ApiError(
+        401,
+        "Your session is no longer valid. Please sign in again.",
+        "UNAUTHORIZED"
+      )
+    }
 
-      req.userDoc = userDoc
-      req.user = {
-        id: userDoc._id.toString(),
-        name: userDoc.name?.trim() || userDoc.email,
-        email: userDoc.email,
-        image: userDoc.image ?? null,
-        role: userDoc.role,
-        status: normalizeUserStatus(userDoc.status),
-        bloodGroup: userDoc.bloodGroup ?? "",
-        district: userDoc.district ?? "",
-        upazila: userDoc.upazila ?? "",
-      }
+    req.userDoc = userDoc
+    req.user = {
+      id: userDoc._id.toString(),
+      name: userDoc.name?.trim() || userDoc.email,
+      email: userDoc.email,
+      image: userDoc.image ?? null,
+      role: userDoc.role,
+      status: normalizeUserStatus(userDoc.status),
+      bloodGroup: userDoc.bloodGroup ?? "",
+      district: userDoc.district ?? "",
+      upazila: userDoc.upazila ?? "",
+    }
 
-      next()
-    })
-    .catch(next)
+    next()
+  } catch (error) {
+    next(error)
+  }
 }
 
 /**

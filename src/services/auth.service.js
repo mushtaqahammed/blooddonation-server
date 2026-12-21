@@ -9,7 +9,8 @@ import {
   serializeUser,
 } from "../utils/serializers.js"
 import {
-  EMAIL_PATTERN,
+  escapeRegex,
+  readEmail,
   readJsonBody,
   validateRegistrationFields,
 } from "../utils/validation.js"
@@ -23,10 +24,8 @@ const ROLE_LABELS = {
 // A syntactically valid hash used to run the same scrypt work for unknown
 // emails, avoiding a timing side-channel that reveals registered accounts.
 const DUMMY_PASSWORD_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`
-
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-}
+const USER_ALREADY_EXISTS_MESSAGE =
+  "An account with this email address already exists."
 
 async function findUserByEmail(email) {
   const { users } = collections()
@@ -43,7 +42,7 @@ export async function registerUser(rawBody) {
   if (existingUser) {
     throw new ApiError(
       409,
-      "An account with this email address already exists.",
+      USER_ALREADY_EXISTS_MESSAGE,
       "USER_ALREADY_EXISTS"
     )
   }
@@ -88,7 +87,7 @@ export async function registerUser(rawBody) {
     if (error?.code === 11000) {
       throw new ApiError(
         409,
-        "An account with this email address already exists.",
+        USER_ALREADY_EXISTS_MESSAGE,
         "USER_ALREADY_EXISTS"
       )
     }
@@ -100,21 +99,12 @@ export async function registerUser(rawBody) {
 
 export async function signInUser(rawBody) {
   const body = readJsonBody(rawBody)
-  const email =
-    typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
+  const email = readEmail(body.email)
   const password = typeof body.password === "string" ? body.password : ""
   const requestedRole =
     body.role === undefined || body.role === null || body.role === ""
       ? null
       : body.role
-
-  if (!email || email.length > 254 || !EMAIL_PATTERN.test(email)) {
-    throw new ApiError(
-      400,
-      "Please enter a valid email address.",
-      "INVALID_EMAIL"
-    )
-  }
 
   if (!password) {
     throw new ApiError(400, "Please enter your password.", "INVALID_PASSWORD")

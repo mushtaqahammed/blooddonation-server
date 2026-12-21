@@ -4,7 +4,7 @@ import { collections } from "../config/db.js"
 import { ApiError } from "../utils/api-error.js"
 import {
   CONTACT_PATTERN,
-  EMAIL_PATTERN,
+  readEmail,
   readJsonBody,
   readOptionalString,
   readRequiredString,
@@ -13,16 +13,7 @@ import {
 function validateContactFields(rawBody) {
   const body = readJsonBody(rawBody)
   const fullName = readRequiredString(body.fullName, "Full name", 120)
-
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
-
-  if (!email || !EMAIL_PATTERN.test(email) || email.length > 254) {
-    throw new ApiError(
-      400,
-      "Please enter a valid email address.",
-      "INVALID_EMAIL"
-    )
-  }
+  const email = readEmail(body.email)
 
   const phone = readOptionalString(body.phone, 20)
 
