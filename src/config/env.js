@@ -64,4 +64,8 @@ export const env = {
   stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || "",
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET?.trim() || "",
   imgbbApiKey: process.env.IMGBB_API_KEY || "",
+  geminiApiKey: process.env.GEMINI_API_KEY?.trim() || "",
+  geminiModel: process.env.GEMINI_AI_MODEL?.trim() || "gemini-helium",
 }
+
+
