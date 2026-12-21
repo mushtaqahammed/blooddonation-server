@@ -6,6 +6,7 @@ import { contactRouter } from "./contact.routes.js"
 import { dashboardRouter } from "./dashboard.routes.js"
 import { donationRouter } from "./donation.routes.js"
 import { donorRouter } from "./donor.routes.js"
+import { featuredRouter } from "./featured.routes.js"
 import { fundingRouter } from "./funding.routes.js"
 import { paymentRouter } from "./payment.routes.js"
 import { uploadRouter } from "./upload.routes.js"
@@ -20,6 +21,7 @@ apiRouter.use("/auth", authRouter)
 apiRouter.use("/users", userRouter)
 apiRouter.use("/donation-requests", donationRouter)
 apiRouter.use("/donors", donorRouter)
+apiRouter.use("/featured", featuredRouter)
 apiRouter.use("/funding", fundingRouter)
 apiRouter.use("/payments", paymentRouter)
 apiRouter.use("/dashboard", dashboardRouter)
