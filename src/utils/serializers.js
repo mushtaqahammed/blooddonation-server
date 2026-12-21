@@ -30,12 +30,14 @@ export function serializeUser(doc) {
 }
 
 /**
- * Minimal public donor card data. Never includes email, IDs, avatar or
- * account metadata. Active status is the existing availability signal.
+ * Minimal public donor card data. Never includes email, IDs, account metadata
+ * or private contact details. The avatar URL is the only profile media exposed.
+ * Active status is the existing availability signal.
  */
 export function serializePublicDonor(doc) {
   return {
     name: doc.name?.trim() || "LifeDrop Donor",
+    image: doc.image ?? null,
     bloodGroup: doc.bloodGroup,
     district: doc.district,
     upazila: doc.upazila,
