@@ -1,6 +1,7 @@
 import { Router } from "express"
 
 import {
+  confirmDonation,
   createDonation,
   deleteDonation,
   getDonationRequest,
@@ -42,6 +43,12 @@ donationRouter.post(
   requireAuth,
   authorizeRoles("donor"),
   createDonation
+)
+donationRouter.post(
+  "/:id/donate",
+  requireAuth,
+  authorizeRoles(),
+  confirmDonation
 )
 donationRouter.patch(
   "/:id",

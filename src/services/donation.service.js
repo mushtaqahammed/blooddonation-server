@@ -238,7 +238,7 @@ export async function listDonationRequestsForUser(user, filters = {}) {
 
 export async function getDonationRequestForUser(user, id) {
   const existing = await findDonationDoc(id)
-  assertCanAccessDonation(user, existing)
+  // Any authenticated active user may view request details so they can donate.
   return serializeDonation(existing)
 }
 
@@ -278,6 +278,43 @@ export async function createDonationRequest(user, rawBody) {
 
   await donationRequests.insertOne(doc)
   return serializeDonation(doc)
+}
+
+export async function confirmDonationRequest(user, id) {
+  const objectId = parseObjectId(id)
+  const { donationRequests } = collections()
+  const now = new Date()
+  // The status condition makes claiming a request atomic: only one donor can
+  // move a request from pending to inprogress.
+  const updated = await donationRequests.findOneAndUpdate(
+    { _id: objectId, status: "pending" },
+    {
+      $set: {
+        confirmedDonorId: user.id,
+        confirmedDonorName: user.name,
+        confirmedDonorEmail: user.email,
+        status: "inprogress",
+        updatedAt: now,
+      },
+    },
+    { returnDocument: "after" }
+  )
+
+  if (!updated) {
+    const existing = await donationRequests.findOne({ _id: objectId })
+
+    if (!existing) {
+      throw new ApiError(404, "Donation request not found.", "NOT_FOUND")
+    }
+
+    throw new ApiError(
+      409,
+      "This donation request is no longer available. It may have already been claimed by another donor.",
+      "DONATION_REQUEST_UNAVAILABLE"
+    )
+  }
+
+  return serializeDonation(updated)
 }
 
 export async function updateDonationRequest(user, id, rawBody) {
@@ -433,19 +470,25 @@ export async function listRecentRequestsForDonor(donorId, limit = 3) {
   return docs.map(serializeDonation)
 }
 
-export async function listPublicActiveRequests(limit = 20) {
+export async function listPublicActiveRequests(limit) {
   const { donationRequests } = collections()
-  const rawLimit =
-    typeof limit === "string" || typeof limit === "number" ? Number(limit) : NaN
-  const boundedLimit = Math.min(
-    Math.max(Number.isFinite(rawLimit) ? rawLimit : 20, 1),
-    100
-  )
-  const docs = await donationRequests
-    .find({ status: "inprogress" })
+  const query = donationRequests
+    .find({ status: "pending" })
     .sort({ createdAt: -1 })
-    .limit(boundedLimit)
-    .toArray()
+
+  if (limit !== undefined) {
+    const rawLimit =
+      typeof limit === "string" || typeof limit === "number"
+        ? Number(limit)
+        : NaN
+    const boundedLimit = Math.min(
+      Math.max(Number.isFinite(rawLimit) ? rawLimit : 20, 1),
+      1000
+    )
+    query.limit(boundedLimit)
+  }
+
+  const docs = await query.toArray()
 
   return docs.map(serializePublicDonation)
 }
