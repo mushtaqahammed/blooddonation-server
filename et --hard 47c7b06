@@ -1,0 +1,17 @@
+[33m6fc4107[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m feat: add dynamic blood donation statistics API
+[33mb1f9a45[m feat: implement donor search API using registered users
+[33m58d1466[m feat: implement secure donation confirmation and status management
+[33mc356dde[m feat: integrate Gemini AI chatbot API with streaming support
+[33m21be294[m feat: implement role-based dashboard authorization and route protection
+[33m47c7b06[m all code are clear
+[33m0931ff9[m feat: implement secure funding payments and total funding APIs
+[33m60c94cc[m fix: secure Stripe payment processing and webhook verification
+[33m612c872[m fix: strengthen role-based API security
+[33me7c6d80[m feat: implement secure role-based user registration
+[33mf7ce18c[m feat: add admin donation request management APIs
+[33mb5c6321[m feat: implement admin user management APIs
+[33mf6a13d2[m feat: add admin dashboard statistics API
+[33m621c406[m feat: implement donor donation request APIs and security
+[33m4cb5a4f[m feat: implement authentication, JWT authorization, and REST APIs
+[33m1f61ac7[m mongodb connected
+[33mbc213de[m first commit
