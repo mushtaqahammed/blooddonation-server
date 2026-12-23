@@ -1,6 +1,21 @@
 const USER_ROLES = ["admin", "donor", "volunteer"]
 const USER_STATUSES = ["active", "blocked"]
 
+/** Safely serialize timestamps from both current and legacy MongoDB records. */
+function toIsoString(value) {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime())
+      ? new Date(0).toISOString()
+      : value.toISOString()
+  }
+
+  const date = value ? new Date(value) : null
+
+  return date && !Number.isNaN(date.getTime())
+    ? date.toISOString()
+    : new Date(0).toISOString()
+}
+
 export function isUserRole(value) {
   return typeof value === "string" && USER_ROLES.includes(value)
 }
@@ -72,8 +87,8 @@ export function serializeDonation(doc) {
     neededDate: donationDate,
     notes: message,
     status: doc.status ?? "pending",
-    createdAt: doc.createdAt.toISOString(),
-    updatedAt: doc.updatedAt.toISOString(),
+    createdAt: toIsoString(doc.createdAt),
+    updatedAt: toIsoString(doc.updatedAt),
   }
 }
 
@@ -96,8 +111,8 @@ export function serializePublicDonation(doc) {
     message,
     urgency: doc.urgency ?? "normal",
     status: doc.status ?? "pending",
-    createdAt: doc.createdAt.toISOString(),
-    updatedAt: doc.updatedAt.toISOString(),
+    createdAt: toIsoString(doc.createdAt),
+    updatedAt: toIsoString(doc.updatedAt),
   }
 }
 

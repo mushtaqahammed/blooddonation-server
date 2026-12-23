@@ -2,7 +2,9 @@ import { MongoClient } from "mongodb"
 
 import { env } from "./env.js"
 
-const client = new MongoClient(env.mongoUri)
+const client = new MongoClient(env.mongoUri, {
+  serverSelectionTimeoutMS: 10000,
+})
 let database = null
 let isConnected = false
 

@@ -7,10 +7,13 @@ import {
   signAuthToken,
 } from "../utils/token.js"
 
-function authCookieOptions(maxAge) {
+function authCookieOptions(maxAge, req) {
+  const isHttps =
+    req?.secure || req?.headers?.["x-forwarded-proto"] === "https"
+
   const options = {
     httpOnly: true,
-    secure: env.cookieSecure,
+    secure: env.cookieSecure || isHttps,
     sameSite: env.cookieSameSite,
     path: "/",
   }
@@ -22,25 +25,25 @@ function authCookieOptions(maxAge) {
   return options
 }
 
-function issueSession(res, user, rememberMe) {
+function issueSession(res, user, rememberMe, req) {
   const token = signAuthToken(user.id, rememberMe)
   res.cookie(
     env.cookieName,
     token,
-    authCookieOptions(getTokenMaxAgeMs(rememberMe))
+    authCookieOptions(getTokenMaxAgeMs(rememberMe), req)
   )
 }
 
 export const signUp = asyncHandler(async (req, res) => {
   const user = await registerUser(req.body)
-  issueSession(res, user, false)
+  issueSession(res, user, false, req)
 
   res.status(200).json({ user })
 })
 
 export const signIn = asyncHandler(async (req, res) => {
   const { user, rememberMe } = await signInUser(req.body)
-  issueSession(res, user, rememberMe)
+  issueSession(res, user, rememberMe, req)
 
   res.status(200).json({ user })
 })
@@ -51,6 +54,6 @@ export const getCurrentUser = asyncHandler(async (req, res) => {
 })
 
 export const signOut = asyncHandler(async (req, res) => {
-  res.clearCookie(env.cookieName, authCookieOptions())
+  res.clearCookie(env.cookieName, authCookieOptions(undefined, req))
   res.status(200).json({ success: true })
 })
